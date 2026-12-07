@@ -105,48 +105,50 @@ H1_HOT static void haze_render(Voice *v, const Blk *b, f32 *out_l, f32 *out_r, i
         f32 vf = vx - (f32)vi;
         f32 f1 = lerpf(DM_F1[vi], DM_F1[vi + 1], vf);
         f32 f2 = lerpf(DM_F2[vi], DM_F2[vi + 1], vf);
-        f32 q1 = 2.6f + 2.8f * DM.morph;
-        f32 q2 = 3.2f + 3.2f * DM.morph;
-        svf_set(&fm1, f1, q1, b->isr);
-        svf_set(&fm2, f2, q2, b->isr);
+        svf_set(&fm1, f1, 2.6f + 2.8f * DM.morph, b->isr);
+        svf_set(&fm2, f2, 3.2f + 3.2f * DM.morph, b->isr);
     }
 
-    for (i = 0; i < n; i++) {
-        f32 m0 = tsin(pm);
-        f32 m1 = tsin(ps + m0 * idx * 0.45f);
-        f32 c_l = tsin(p0 + (m0 * 0.68f + m1 * 0.32f) * idx);
-        f32 c_r = tsin(p1 + (m1 * 0.68f + m0 * 0.32f) * idx);
-        /* Add subtle spectral saw/tri harmonic body as MORPH rises so formants have rich content to sculpt */
-        f32 body_l = lerpf(c_l, 0.62f * c_l + 0.38f * saw_bl(p0, d0), DM.morph * 0.75f);
-        f32 body_r = lerpf(c_r, 0.62f * c_r + 0.38f * saw_bl(p1, d1), DM.morph * 0.75f);
-        /* Crystalline upper shimmer partial */
-        f32 shim_l = tsin(psh + m0 * idx * 0.5f) * sh_amt * 0.48f;
-        f32 shim_r = tsin(psh + 0.25f - m1 * idx * 0.5f) * sh_amt * 0.48f;
+    {
+        f32 morph75 = DM.morph * 0.75f;
 
-        f32 lp1, lp2, b1l, b2l, b1r, b2r, hpl, hpr, xl, xr;
-        SVF_TICK(fm1, &v->s[0], body_l, lp1, b1l); (void)lp1;
-        SVF_TICK(fm2, &v->s[2], body_l, lp2, b2l);
-        hpl = body_l - lp2 - b2l * fm2.k;
-        SVF_TICK(fm1, &v->s[4], body_r, lp1, b1r); (void)lp1;
-        SVF_TICK(fm2, &v->s[6], body_r, lp2, b2r);
-        hpr = body_r - lp2 - b2r * fm2.k;
+        for (i = 0; i < n; i++) {
+            f32 m0 = tsin(pm), m0i = m0 * idx;
+            f32 m1 = tsin(ps + m0i * 0.45f);
+            f32 c_l = tsin(p0 + (m0 * 0.68f + m1 * 0.32f) * idx);
+            f32 c_r = tsin(p1 + (m1 * 0.68f + m0 * 0.32f) * idx);
+            /* Add subtle spectral saw/tri harmonic body as MORPH rises so formants have rich content to sculpt */
+            f32 body_l = lerpf(c_l, 0.62f * c_l + 0.38f * saw_bl(p0, d0), morph75);
+            f32 body_r = lerpf(c_r, 0.62f * c_r + 0.38f * saw_bl(p1, d1), morph75);
+            /* Crystalline upper shimmer partial */
+            f32 shim_l = tsin(psh + m0i * 0.5f) * sh_amt * 0.48f;
+            f32 shim_r = tsin(psh + 0.25f - m1 * idx * 0.5f) * sh_amt * 0.48f;
 
-        xl = lerpf(body_l, b1l * 0.95f + b2l * 0.82f + hpl * 0.14f * sh_amt, fmix) + shim_l;
-        xr = lerpf(body_r, b1r * 0.95f + b2r * 0.82f + hpr * 0.14f * sh_amt, fmix) + shim_r;
+            f32 lp1, lp2, b1l, b2l, b1r, b2r, hpl, hpr, xl, xr;
+            SVF_TICK(fm1, &v->s[0], body_l, lp1, b1l); (void)lp1;
+            SVF_TICK(fm2, &v->s[2], body_l, lp2, b2l);
+            hpl = body_l - lp2 - b2l * fm2.k;
+            SVF_TICK(fm1, &v->s[4], body_r, lp1, b1r); (void)lp1;
+            SVF_TICK(fm2, &v->s[6], body_r, lp2, b2r);
+            hpr = body_r - lp2 - b2r * fm2.k;
 
-        /* Warm airy stereo smoothing LPF */
-        SVF_TICK(air, &v->s[8],  xl, lp1, b1l); (void)b1l; xl = lp1;
-        SVF_TICK(air, &v->s[10], xr, lp2, b1r); (void)b1r; xr = lp2;
+            xl = lerpf(body_l, b1l * 0.95f + b2l * 0.82f + hpl * 0.14f * sh_amt, fmix) + shim_l;
+            xr = lerpf(body_r, b1r * 0.95f + b2r * 0.82f + hpr * 0.14f * sh_amt, fmix) + shim_r;
 
-        out_l[i] = xl;
-        out_r[i] = xr;
+            /* Warm airy stereo smoothing LPF */
+            SVF_TICK(air, &v->s[8],  xl, lp1, b1l); (void)b1l; xl = lp1;
+            SVF_TICK(air, &v->s[10], xr, lp2, b1r); (void)b1r; xr = lp2;
 
-        p0  += d0;  if (p0 >= 1.0f)  p0 -= 1.0f;
-        p1  += d1;  if (p1 >= 1.0f)  p1 -= 1.0f;
-        pm  += dm;  if (pm >= 1.0f)  pm -= 1.0f;
-        ps  += ds;  if (ps >= 1.0f)  ps -= 1.0f;
-        psh += dsh; if (psh >= 1.0f) psh -= 1.0f;
-        pw  += dw;  if (pw >= 1.0f)  pw -= 1.0f;
+            out_l[i] = xl;
+            out_r[i] = xr;
+
+            p0  += d0;  if (p0 >= 1.0f)  p0 -= 1.0f;
+            p1  += d1;  if (p1 >= 1.0f)  p1 -= 1.0f;
+            pm  += dm;  if (pm >= 1.0f)  pm -= 1.0f;
+            ps  += ds;  if (ps >= 1.0f)  ps -= 1.0f;
+            psh += dsh; if (psh >= 1.0f) psh -= 1.0f;
+            pw  += dw;  if (pw >= 1.0f)  pw -= 1.0f;
+        }
     }
 
     v->ph[0] = p0; v->ph[1] = p1; v->ph[2] = pm; v->ph[3] = ps; v->ph[4] = psh; v->ph[7] = pw;
